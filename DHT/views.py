@@ -8,3 +8,7 @@ from .models import Dht11
 def latest(request):
     last = Dht11.objects.order_by('-id').first()
     return render(request, 'DHT/latest.html', {'last': last})
+
+def list_page(request):
+    data = Dht11.objects.order_by('-id')[:25]  # last 25 measurements
+    return render(request, 'DHT/list.html', {'data': data})
