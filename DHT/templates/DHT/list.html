@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="refresh" content="10">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Historique DHT11</title>
+  <style>
+    body { font-family: sans-serif; margin: 40px auto; max-width: 700px; text-align: center; }
+    table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+    th, td { padding: 10px; border: 1px solid #ddd; }
+    th { background: #f4f4f4; }
+    tr:nth-child(even) { background: #fafafa; }
+    .hot { color: #c0392b; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h1>Historique des mesures</h1>
+  {% if data %}
+  <table>
+    <thead>
+      <tr><th>#</th><th>Température (°C)</th><th>Humidité (%)</th><th>Date (UTC)</th></tr>
+    </thead>
+    <tbody>
+      {% for m in data %}
+      <tr>
+        <td>{{ m.id }}</td>
+        <td {% if m.temp > 25 %}class="hot"{% endif %}>{{ m.temp }}</td>
+        <td>{{ m.hum }}</td>
+        <td>{{ m.dt|date:"d/m/Y H:i:s" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <p>Aucune mesure reçue pour l'instant.</p>
+  {% endif %}
+  <p><a href="{% url 'dht-latest' %}">Dernière mesure</a></p>
+</body>
+</html>
