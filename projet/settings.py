@@ -140,7 +140,13 @@ MAILERS = {
 }
 
 
-
+LOGIN_URL = "login"
+LOGIN_REDIRECT_URL = "home"
+LOGOUT_REDIRECT_URL = "login"
+TIME_ZONE = "Africa/Casablanca"          # was UTC
+TEMP_WARNING = 25
+TEMP_CRITICAL = 30
+CSRF_TRUSTED_ORIGINS = ["https://YOUR-DOMAIN"]
 
 
 EMAIL_SENDER = os.environ.get("EMAIL_HOST_USER")

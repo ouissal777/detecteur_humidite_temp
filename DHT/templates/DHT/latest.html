@@ -14,9 +14,9 @@
 <body>
   <h1>Dernière mesure</h1>
   {% if last %}
-    <div class="value"> {{ last.temp }} °C</div>
-    <div class="value"> {{ last.hum }} %</div>
-    <div class="date">Reçue le {{ last.dt|date:"d/m/Y à H:i:s" }} (UTC)</div>
+    <div class="value"> {{ last.temperature }} °C</div>
+    <div class="value"> {{ last.humidity }} %</div>
+    <div class="date">Reçue le {{ last.date|date:"d/m/Y à H:i:s" }} (UTC)</div>
   {% else %}
     <p>Aucune mesure reçue pour l'instant.</p>
   {% endif %}

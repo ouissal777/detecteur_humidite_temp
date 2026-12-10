@@ -1,0 +1,192 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Thermowatch</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Sora:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'style.css' %}">
+</head>
+<body data-start="{% if form.errors %}accounts{% endif %}">
+
+<header class="top">
+  <div class="brand">Thermowatch</div>
+  <div class="who">
+    <span>{{ request.user.get_full_name|default:request.user.username }}
+      <em class="role">{% if role == "admin" %}Administrateur{% else %}Agent{% endif %}</em></span>
+    <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="btn btn-ghost" type="submit">Quitter</button></form>
+  </div>
+</header>
+
+<nav class="tabs" role="tablist">
+  <button class="tab is-active" data-tab="dashboard">Accueil</button>
+  <button class="tab" data-tab="alerts">Alertes{% if open_count %}<span class="badge">{{ open_count }}</span>{% endif %}</button>
+  <button class="tab" data-tab="charts">Courbes</button>
+  <button class="tab" data-tab="notes">Notes</button>
+  {% if role == "admin" %}<button class="tab" data-tab="accounts">Comptes</button>{% endif %}
+</nav>
+
+<main>
+  {% for m in messages %}<p class="msg msg-{{ m.tags }}">{{ m }}</p>{% endfor %}
+
+  <!-- ACCUEIL -->
+  <section id="dashboard" class="panel is-active">
+    <div class="hero">
+      <div>
+        <h1>La température est-elle normale ?</h1>
+        <p class="lead">{% if open_count %}{{ open_count }} alerte{{ open_count|pluralize }} ouverte{{ open_count|pluralize }}.{% else %}Aucune alerte ouverte. Les mesures sont dans la plage.{% endif %}</p>
+      </div>
+      <div class="live {% if open_count %}live--alert{% endif %}">
+        <span class="dot"></span>
+        {% if last %}Dernière mesure il y a {{ last.dt|timesince }}{% else %}Aucune mesure reçue{% endif %}
+      </div>
+    </div>
+
+    <div class="kpis">
+      <article class="kpi"><span class="kpi-label">Température</span><span class="kpi-value">{{ last.temp|default:"–" }}<small>°C</small></span></article>
+      <article class="kpi"><span class="kpi-label">Humidité</span><span class="kpi-value">{{ last.hum|default:"–" }}<small>%</small></span></article>
+      <article class="kpi"><span class="kpi-label">Alertes (24 h)</span><span class="kpi-value">{{ alerts_24h }}</span></article>
+      <article class="kpi"><span class="kpi-label">Alertes ouvertes</span><span class="kpi-value">{{ open_count }}</span></article>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h2>Dernières alertes</h2>
+        <ul class="feed">
+          {% for a in alerts|slice:":5" %}
+          <li class="sev-{{ a.severity }}"><strong>{{ a.reading.temp }}°C</strong>
+            <span>{{ a.get_severity_display }} · {{ a.get_status_display }}</span>
+            <time>{{ a.created_at|date:"d/m H:i" }}</time></li>
+          {% empty %}<li class="empty">Aucune alerte. Les anomalies apparaîtront ici.</li>{% endfor %}
+        </ul>
+      </div>
+      <div class="card"><h2>Dernières mesures</h2><canvas id="miniChart" height="170"></canvas></div>
+    </div>
+  </section>
+
+  <!-- ALERTES -->
+  <section id="alerts" class="panel">
+    <div class="panel-head"><h2>Alertes</h2></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Heure</th><th>Gravité</th><th>Temp.</th><th>Hum.</th><th>Statut</th><th>Agent</th>{% if role == "agent" %}<th>Action</th>{% endif %}</tr></thead>
+        <tbody>
+          {% for a in alerts %}
+          <tr>
+            <td>{{ a.created_at|date:"d/m/Y H:i" }}</td>
+            <td><span class="pill pill-{{ a.severity }}">{{ a.get_severity_display }}</span></td>
+            <td>{{ a.reading.temp }}°C</td>
+            <td>{{ a.reading.hum }}%</td>
+            <td>{{ a.get_status_display }}</td>
+            <td>{% if a.agent %}{{ a.agent.get_full_name|default:a.agent.username }}{% else %}—{% endif %}</td>
+            {% if role == "agent" %}
+            <td>
+              {% if a.status != "resolved" and a.agent_id == None or a.agent_id == request.user.id and a.status != "resolved" %}
+              <form method="post" action="{% url 'alert-update' a.id %}" class="inline">{% csrf_token %}
+                {% if a.status == "open" %}<button name="status" value="acknowledged" class="btn btn-sm">Prendre en charge</button>{% endif %}
+                <button name="status" value="resolved" class="btn btn-sm btn-ghost">Résolue</button>
+              </form>
+              {% endif %}
+            </td>
+            {% endif %}
+          </tr>
+          {% empty %}<tr><td colspan="7" class="empty">Aucune alerte.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- COURBES -->
+  <section id="charts" class="panel">
+    <div class="panel-head"><h2>Température et humidité</h2></div>
+    <div class="card"><canvas id="mainChart" height="130"></canvas></div>
+  </section>
+
+  <!-- NOTES -->
+  <section id="notes" class="panel">
+    <div class="panel-head"><h2>Notes de l'équipe</h2></div>
+    {% if role == "agent" %}
+    <form class="card note-form" method="post" action="{% url 'note-add' %}">
+      {% csrf_token %}
+      <label for="note-text">Votre note</label>
+      <textarea id="note-text" name="text" rows="4" maxlength="2000" required placeholder="Qu'avez-vous vérifié ? Que doit savoir le prochain agent ?"></textarea>
+      <label for="note-alert">Alerte concernée (facultatif)</label>
+      <select id="note-alert" name="alert">
+        <option value="">Aucune</option>
+        {% for a in alerts|slice:":20" %}<option value="{{ a.id }}">{{ a.created_at|date:"d/m H:i" }} – {{ a.reading.temp }}°C</option>{% endfor %}
+      </select>
+      <button class="btn" type="submit">Publier la note</button>
+    </form>
+    {% endif %}
+    <p class="muted">Les notes publiées sont en lecture seule pour tout le monde.</p>
+    <div class="notes">
+      {% for n in notes %}
+      <article class="card note">
+        <header><strong>{{ n.author.get_full_name|default:n.author.username }}</strong>
+          {% if n.author_id == request.user.id %}<em class="role">Vous</em>{% endif %}
+          <time>{{ n.created_at|date:"d/m/Y H:i" }}</time></header>
+        {% if n.alert %}<span class="muted">Alerte du {{ n.alert.created_at|date:"d/m H:i" }} ({{ n.alert.reading.temp }}°C)</span>{% endif %}
+        <p>{{ n.text|linebreaksbr }}</p>
+      </article>
+      {% empty %}<p class="empty">Aucune note pour l'instant.</p>{% endfor %}
+    </div>
+  </section>
+
+  <!-- COMPTES (admin) -->
+  {% if role == "admin" %}
+  <section id="accounts" class="panel">
+    <div class="panel-head"><h2>Comptes</h2></div>
+    <div class="grid-2">
+      <form class="card" method="post" action="{% url 'manager' %}">
+        {% csrf_token %}
+        <h3>Créer un compte</h3>
+        {% for f in form %}
+          <label for="{{ f.id_for_label }}">{{ f.label }}</label>
+          {{ f }}
+          {% for e in f.errors %}<span class="field-error">{{ e }}</span>{% endfor %}
+        {% endfor %}
+        <button class="btn" type="submit">Créer le compte</button>
+      </form>
+      <div class="card">
+        <h3>Comptes existants</h3>
+        <ul class="feed">
+          {% for u in accounts %}
+          <li><strong>{{ u.get_full_name|default:u.username }}</strong>
+            <span>{{ u.username }}</span>
+            <em class="role">{% if u.is_superuser %}Administrateur{% else %}{{ u.profile.get_role_display|default:"Agent" }}{% endif %}</em></li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+  </section>
+  {% endif %}
+</main>
+
+{{ readings|json_script:"readings-data" }}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+  const tabs = document.querySelectorAll('.tab'), panels = document.querySelectorAll('.panel');
+  function show(id) {
+    if (!id || !document.getElementById(id)) id = 'dashboard';
+    tabs.forEach(t => t.classList.toggle('is-active', t.dataset.tab === id));
+    panels.forEach(p => p.classList.toggle('is-active', p.id === id));
+    window.scrollTo(0, 0);
+  }
+  tabs.forEach(t => t.addEventListener('click', () => { location.hash = t.dataset.tab; }));
+  window.addEventListener('hashchange', () => show(location.hash.slice(1)));
+  show(location.hash.slice(1) || document.body.dataset.start);
+
+  const readings = JSON.parse(document.getElementById('readings-data').textContent || '[]');
+  const line = (label, key, color, axis) => ({ label, data: readings.map(r => r[key]), borderColor: color,
+    backgroundColor: color, borderWidth: 2, pointRadius: 0, tension: .3, yAxisID: axis });
+  const cfg = () => ({ type: 'line',
+    data: { labels: readings.map(r => r.time),
+            datasets: [line('Température (°C)', 'temperature', '#c2410c', 'yT'), line('Humidité (%)', 'humidity', '#0e7490', 'yH')] },
+    options: { responsive: true, interaction: { mode: 'index', intersect: false },
+      scales: { yT: { position: 'left' }, yH: { position: 'right', grid: { drawOnChartArea: false } } } } });
+  new Chart(document.getElementById('mainChart'), cfg());
+  new Chart(document.getElementById('miniChart'), cfg());
+</script>
+</body>
+</html>

@@ -1,0 +1,121 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Saisie d'une mesure – Thermowatch</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Sora:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'DHT/css/style.css' %}">
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">Thermowatch</div>
+  <div class="who">
+    <a class="btn btn-ghost" href="{% url 'home' %}">Retour</a>
+  </div>
+</header>
+
+<main class="narrow">
+  <div class="panel-head"><h1>Nouvelle mesure</h1></div>
+
+  <form id="form" class="card" novalidate>
+    <label for="temperature">Température (°C)</label>
+    <input id="temperature" type="number" step="0.1" inputmode="decimal" required placeholder="ex. 24.5">
+
+    <label for="humidity">Humidité (%)</label>
+    <input id="humidity" type="number" step="0.1" inputmode="decimal" required placeholder="ex. 54">
+
+    <button id="btn" class="btn" type="submit">Enregistrer</button>
+  </form>
+
+  <p id="msg" role="status" hidden></p>
+
+  <div class="panel-head" style="margin-top:2rem"><h2>Dernières mesures</h2></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Date</th><th>Temp.</th><th>Hum.</th></tr></thead>
+      <tbody id="rows"><tr><td colspan="3" class="empty">Chargement…</td></tr></tbody>
+    </table>
+  </div>
+
+  <p style="margin-top:1.5rem"><a href="{% url 'dht-latest' %}">Voir la dernière mesure</a></p>
+</main>
+
+<script>
+  const form = document.getElementById("form");
+  const msg = document.getElementById("msg");
+  const btn = document.getElementById("btn");
+  const rows = document.getElementById("rows");
+  const csrf = "{{ csrf_token }}";
+
+  function show(text, ok) {
+    msg.hidden = false;
+    msg.textContent = text;
+    msg.className = "msg " + (ok ? "msg-success" : "msg-error");
+  }
+
+  function emptyRow(text) {
+    rows.innerHTML = "";
+    const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    td.colSpan = 3; td.className = "empty"; td.textContent = text;
+    tr.appendChild(td); rows.appendChild(tr);
+  }
+
+  async function chargerListe() {
+    try {
+      const r = await fetch("{% url 'dht-list' %}");
+      const json = await r.json();
+      const data = json.data.slice(-10).reverse();      // 10 plus récentes d'abord
+      if (!data.length) return emptyRow("Aucune mesure.");
+      rows.innerHTML = "";
+      for (const m of data) {
+        const tr = document.createElement("tr");
+        const d = new Date(m.date).toLocaleString("fr-FR");
+        for (const v of [d, m.temperature + " °C", m.humidity + " %"]) {
+          const td = document.createElement("td");
+          td.textContent = v;
+          tr.appendChild(td);
+        }
+        rows.appendChild(tr);
+      }
+    } catch (e) {
+      emptyRow("Impossible de charger la liste.");
+    }
+  }
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    btn.disabled = true;
+    show("Envoi en cours…", true);
+    try {
+      const r = await fetch("{% url 'dht-create' %}", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": csrf },
+        body: JSON.stringify({
+          temperature: parseFloat(document.getElementById("temperature").value),
+          humidity: parseFloat(document.getElementById("humidity").value),
+        }),
+      });
+      const json = await r.json();
+      if (r.status === 201) {
+        show("Mesure enregistrée.", true);
+        form.reset();
+        chargerListe();
+      } else {
+        const detail = Object.entries(json).map(([k, v]) => k + " : " + v).join(" | ");
+        show("Erreur " + r.status + " — " + detail, false);
+      }
+    } catch (err) {
+      show("Serveur injoignable.", false);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  chargerListe();
+</script>
+</body>
+</html>
